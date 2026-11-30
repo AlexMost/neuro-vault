@@ -492,6 +492,32 @@ completes, and the suggestions are then only as good as the vaults are alike.
    results where the decision lives (an ADR and the retrieval-policy
    architecture doc), not in a growing pile of local reports.
 
+## Trace: per-note semantic rank
+
+```sh
+npm run eval:trace -- --vault <path> [--model <key>]
+```
+
+A miss analysis needs more than the top-10: where each relevant note sits when the
+whole corpus is ranked. For every answerable entry the trace records, per relevant
+note, its **full-corpus semantic rank** by note-level vector (a note scores its best
+cosine over the call's strings, ties broken by path: the order the semantic leg merges
+seeds in, before any floor or pool cap), its rank in the production `fused` list at
+quick and at deep, and whether it holds any query token (a word-start match after the
+lexical leg's normalization). It reads the same golden set and corpus as `npm run eval`,
+gated the same way.
+
+The summary counts the populations a seed-selection change targets: relevant notes by
+semantic rank; relevant notes production deep misses that hold no query token (only the
+semantic leg can return them), split into those below the deep semantic pool and those
+inside it but under the deep floor; and hit@3 failures per effort whose best relevant
+note is below that effort's semantic pool or under its floor.
+
+It writes `<yyyy-mm-ddThh-mm-ss>-<model_key>-trace.json` beside the eval reports, with
+the same privacy rule: the file names notes, so it stays in the vault's repository.
+`semanticNoteRanks` (in `eval/trace.ts`) is the reusable piece: it takes the call's
+query vectors and any corpus reader.
+
 ## Pointers
 
 - Golden-set curation (writing the real entries): #86; the extended set and

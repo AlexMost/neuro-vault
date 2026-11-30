@@ -37,6 +37,7 @@
     "build": "tsup",
     "dev": "tsx src/cli.ts",
     "eval": "tsx eval/run.ts",
+    "eval:trace": "tsx eval/trace.ts",
     "spec": "openspec",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
