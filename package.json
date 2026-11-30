@@ -52,7 +52,8 @@
     "release:dry-run": "commit-and-tag-version --dry-run",
     "prepublishOnly": "npm run build && npm run test && npm run lint && npm run format",
     "eval:pools": "tsx eval/pools.ts",
-    "eval:third-list": "tsx eval/third-list.ts"
+    "eval:third-list": "tsx eval/third-list.ts",
+    "eval:long-notes": "tsx eval/long-notes.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.1",

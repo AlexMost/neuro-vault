@@ -631,6 +631,30 @@ relevant note's top-3 place (`block_only`, `reinforced`: found by another list p
 `<yyyy-mm-ddThh-mm-ss>-<model_key>-third-list.json` beside the eval reports, under the same
 privacy rule.
 
+## Long notes: the best block only where the note vector is cut
+
+```sh
+npm run eval:long-notes -- --vault <path> [--model <key>]
+```
+
+The `max` seed rule (`eval:pools`) lets every note rank by its best block. This script lets
+only **long** notes do so, and keeps every short note on its note vector and today's floor. A
+note is long when the note-level window cuts it (`cut`: its vector sees only the opening) or
+when its text passes 2,000, 4,000 or 8,000 characters. Per limit it runs two forms:
+
+- **own floor:** a long note scores `max(note, best block)` and needs its own floor, swept from
+  0.45 to find the matched floor (the lowest at which the semantic leg lets through no more
+  controls than the note vector at today's floor);
+- **offset:** a long note scores `max(note, best block − offset)` under the one note floor, so
+  it keeps every seed it has today; the offset is swept from 0 to 0.15 to find the matched one.
+
+Each effort runs at its own pool, beside today's cell (checked against the production
+pipeline: `production_mismatches` must be 0) and `max` at #284's matched floor. The summary
+reports, per limit, how many notes and relevant notes are long, the matched floor and offset,
+and per cell the metrics by class and language and the hit@3 changes against today. It writes
+`<yyyy-mm-ddThh-mm-ss>-<model_key>-long-notes.json` beside the eval reports, under the same
+privacy rule.
+
 ## Pointers
 
 - Golden-set curation (writing the real entries): #86; the extended set and
