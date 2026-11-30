@@ -522,19 +522,33 @@ export interface PoolSummary {
   changes: Record<string, Record<string, number>>;
 }
 
-export async function runPools(args: { vault: string; modelKey: string }): Promise<{
-  summary: PoolSummary;
-  changes: EntryChange[];
-  cells: Record<string, CellEntry[]>;
-  codeSha: string | null;
-  vaultSha: string | null;
-}> {
+/** Everything a production-style grid reads, gathered once per run. */
+export interface PoolInputs {
+  golden: GoldenEntry[];
+  similarity: SimilarityDefaults;
+  inputs: EntryInputs[];
+  /** The production pipeline's list (`rankQuery`, production run) per effort and entry id. */
+  production: Record<SearchEffort, Map<string, string[]>>;
+  /** #283's two populations, from a trace run on the same vault. */
+  pops: TracePopulations;
+}
+
+/**
+ * Loads the golden set, the corpus and the lexical context, and reads every entry's rule ranks,
+ * each effort's lexical list and the production pipeline's list. A profile with a fallback
+ * floor is refused: the re-implemented semantic leg has no fallback retry.
+ */
+export async function loadPoolInputs(args: {
+  vault: string;
+  modelKey: string;
+  script: string;
+}): Promise<PoolInputs> {
   const vaultRoot = path.resolve(args.vault);
   const golden = await loadGoldenSet(vaultRoot);
   const profile = resolveModelProfile(args.modelKey);
   if (profile.similarity.fallback !== undefined) {
     // The re-implemented semantic leg has no fallback retry; refuse rather than mis-measure.
-    throw new GoldenSetError(`eval:pools: model "${args.modelKey}" has a fallback floor`);
+    throw new GoldenSetError(`${args.script}: model "${args.modelKey}" has a fallback floor`);
   }
   const corpus = await loadCorpus(vaultRoot, corpusIdentityOf(identityOf(profile)));
   const service = new EmbeddingService({ profile });
@@ -582,11 +596,40 @@ export async function runPools(args: { vault: string; modelKey: string }): Promi
     }
     inputs.push({ entry, ranks, lexical });
   }
-
-  const goldenById = new Map(golden.map((e) => [e.id, e]));
   const trace = await runTrace({ vault: vaultRoot, modelKey: args.modelKey, embed });
-  const pops = tracePopulations(trace.entries);
-  const specs = gridCells(profile.similarity);
+  return {
+    golden,
+    similarity: profile.similarity,
+    inputs,
+    production,
+    pops: tracePopulations(trace.entries),
+  };
+}
+
+/** Calls whose list differs from the production pipeline's in paths or order. */
+export function productionMismatches(
+  entries: readonly { id: string; returned: readonly { path: string }[] }[],
+  production: ReadonlyMap<string, string[]>,
+): number {
+  return entries.filter(
+    (e) => JSON.stringify(e.returned.map((n) => n.path)) !== JSON.stringify(production.get(e.id)),
+  ).length;
+}
+
+export async function runPools(args: { vault: string; modelKey: string }): Promise<{
+  summary: PoolSummary;
+  changes: EntryChange[];
+  cells: Record<string, CellEntry[]>;
+  codeSha: string | null;
+  vaultSha: string | null;
+}> {
+  const vaultRoot = path.resolve(args.vault);
+  const { golden, similarity, inputs, production, pops } = await loadPoolInputs({
+    ...args,
+    script: 'eval:pools',
+  });
+  const goldenById = new Map(golden.map((e) => [e.id, e]));
+  const specs = gridCells(similarity);
   const cells = new Map(
     specs.map((spec) => [cellId(spec), { spec, entries: runCell(inputs, spec) }]),
   );
@@ -596,17 +639,13 @@ export async function runPools(args: { vault: string; modelKey: string }): Promi
   const production_mismatches = Object.fromEntries(
     EFFORTS.map((effort) => [
       effort,
-      todayOf(effort).entries.filter(
-        (e) =>
-          JSON.stringify(e.returned.map((n) => n.path)) !==
-          JSON.stringify(production[effort].get(e.id)),
-      ).length,
+      productionMismatches(todayOf(effort).entries, production[effort]),
     ]),
   ) as Record<SearchEffort, number>;
 
   const changes = attributeChanges(cells, inputs, {
-    quick: profile.similarity.quick,
-    deep: profile.similarity.deep,
+    quick: similarity.quick,
+    deep: similarity.deep,
   });
   const changeCounts: Record<string, Record<string, number>> = {};
   for (const c of changes) {

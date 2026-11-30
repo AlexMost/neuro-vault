@@ -598,6 +598,39 @@ the merged cap, at any depth, under any rule, floor, semantic pool and lexical n
 depth needs `semanticPool + lexicalNoteCap` at least that large, and a floor thins it
 further.
 
+## Third list: the block ranking fused beside today's two legs
+
+```sh
+npm run eval:third-list -- --vault <path> [--model <key>]
+```
+
+Keeps today's semantic leg (note vectors, the profile's floor and pool) and the lexical leg
+exactly as `eval:pools` re-implements them, and adds the `block` ranking of `ruleNoteRanks`
+(a note scores its best block) as a third list. It enters production's `fuseRanks` through
+the third source that function already weights (`expansionWeight`; the expansion source it
+was built for is retired), so a note scores `1 / (k + semantic rank) + 1 / (k + lexical rank)
++ weight / (k + block rank)` over the lists that hold it. `k` stays `adaptiveK` of the
+vault's note count. The merged caps are the effort's own. The grid, per effort:
+
+- the block list's floor: none, 0.45, 0.51 (the block rule's matched floor from #284) and
+  0.60 (just under the block rule's control top-1 p90);
+- its pool: the semantic pool's size (quick 3, deep 8), and half of it (2, 4);
+- its weight: 1, 0.5 and 0.2;
+- its membership: `all` block notes, or `new`, which drops the notes that are already
+  semantic seeds after the pool cut, so the list only adds candidates.
+
+Each effort's first cell has no third list. The script checks it against the production
+pipeline (`rankQuery`, production run) and reports `production_mismatches`, which must be 0.
+Per cell the summary reports metrics by class and language, the block list's length per call
+(and how much of it is not a seed), the returned notes by leg key (`S` note vector, `L`
+lexical, `B` blocks), the relevant notes the cell drops from today's capped result (by
+today's leg) and adds, #283's two populations, and the hit@3 changes against today. Each
+change is labelled `block_new` or `block_lift` (a gain), or by the notes that took the
+relevant note's top-3 place (`block_only`, `reinforced`: found by another list plus blocks,
+`mixed`), and `cut` when the relevant notes left the capped result. It writes
+`<yyyy-mm-ddThh-mm-ss>-<model_key>-third-list.json` beside the eval reports, under the same
+privacy rule.
+
 ## Pointers
 
 - Golden-set curation (writing the real entries): #86; the extended set and
