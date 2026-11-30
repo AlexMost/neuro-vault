@@ -38,6 +38,7 @@
     "dev": "tsx src/cli.ts",
     "eval": "tsx eval/run.ts",
     "eval:trace": "tsx eval/trace.ts",
+    "eval:blocks": "tsx eval/blocks.ts",
     "spec": "openspec",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

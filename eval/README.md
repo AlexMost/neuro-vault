@@ -518,6 +518,48 @@ the same privacy rule: the file names notes, so it stays in the vault's reposito
 `semanticNoteRanks` (in `eval/trace.ts`) is the reusable piece: it takes the call's
 query vectors and any corpus reader.
 
+## Blocks: rank notes by their best block
+
+```sh
+npm run eval:blocks -- --vault <path> [--model <key>]
+```
+
+The semantic leg seeds by note-level vector, which holds only a note's first window of
+tokens; block vectors are scored only inside notes that already won. This script ranks
+every note over the whole corpus under three rules: `note` (the note-level vector, as
+today), `block` (the note's best block vector; a note with no block vector does not rank)
+and `max` (the better of the two). A note scores its best cosine over the call's strings
+under every rule, ties broken by path. Block similarities come through the corpus's own
+`nearestBlocks`, so a note below the size gate contributes no block, as in production.
+
+The summary reports, per rule:
+
+- positional metrics (no floor, top 10) over every entry, and over plain-string entries
+  only, the population of the positional `semantic` run; the `note` rule reproduces that
+  run there;
+- relevant notes by full-corpus rank, in the trace's buckets;
+- the trace's two populations (no-token notes production deep misses, hit@3 failures)
+  re-counted: inside the quick or deep pool, above the deep floor, above it where the
+  note vector is not, and both (a deep seed);
+- similarity distributions (control top-1, answerable top-1, answerable best relevant), a
+  floor sweep from 0.30 to 0.80 (control hit rate, top-3 hits above the floor, entries
+  with any relevant note above it), the floor that holds control noise at the `note`
+  rule's level under the deep floor, the populations again at that floor, and a
+  floor-free separation (the chance an answerable entry's best relevant similarity beats
+  a control's top-1);
+- coverage: the share of note characters inside any embedded vector, from the same
+  embed texts the indexer builds, cut by the profile's tokenizer the way `encodeRow` cuts
+  them, with the uncovered rest split into notes under the size gate, text cut by the
+  token window and text in no embedded block;
+- scan time per call for the note read and the block-ranked read, and a linear estimate
+  at 56k vectors.
+
+The populations come from a trace run inside the script, so it loads the corpus twice
+and runs the production pipeline once per entry and effort. It writes
+`<yyyy-mm-ddThh-mm-ss>-<model_key>-blocks.json` beside the eval reports, under the same
+privacy rule. `ruleNoteRanks` (in `eval/blocks.ts`) is the reusable piece: query vectors,
+any corpus reader and the paths whose blocks count.
+
 ## Pointers
 
 - Golden-set curation (writing the real entries): #86; the extended set and

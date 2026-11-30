@@ -51,7 +51,15 @@ export async function semanticNoteRanks(
       if (previous === undefined || similarity > previous) best.set(notePath, similarity);
     }
   }
-  const ordered = [...best].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return rankBySimilarity(best);
+}
+
+/**
+ * Notes ranked by a score each already holds: similarity descending, ties broken by path —
+ * the corpus's own order (`compareNoteHits`).
+ */
+export function rankBySimilarity(scores: ReadonlyMap<string, number>): Map<string, NoteRank> {
+  const ordered = [...scores].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   return new Map(
     ordered.map(([notePath, similarity], i) => [notePath, { rank: i + 1, similarity }]),
   );
@@ -96,7 +104,7 @@ export interface EntryTrace {
   relevant: RelevantTrace[];
 }
 
-const RANK_BUCKETS = [
+export const RANK_BUCKETS = [
   ['1', 1],
   ['2-3', 3],
   ['4-8', 8],
@@ -104,6 +112,18 @@ const RANK_BUCKETS = [
   ['21-50', 50],
   ['51+', Infinity],
 ] as const;
+
+/** The bucket a full-corpus rank falls in; `no_vector` when the note has none to rank by. */
+export function rankBucket(rank: number | null): string {
+  return rank === null ? 'no_vector' : RANK_BUCKETS.find(([, max]) => rank <= max)![0];
+}
+
+/** One zeroed counter per bucket, `no_vector` last. */
+export function emptyRankBuckets(): Record<string, number> {
+  return Object.fromEntries(
+    [...RANK_BUCKETS.map(([name]) => name), 'no_vector'].map((name) => [name, 0]),
+  );
+}
 
 const hitAt3 = (entry: EntryTrace, effort: SearchEffort): boolean =>
   entry.relevant.some((r) => {
@@ -170,16 +190,8 @@ export function summarizeTrace(
   { pools, floors }: TraceLimits,
 ): TraceSummary {
   const relevant = entries.flatMap((e) => e.relevant);
-  const buckets: Record<string, number> = Object.fromEntries(
-    [...RANK_BUCKETS.map(([name]) => name), 'no_vector'].map((name) => [name, 0]),
-  );
-  for (const r of relevant) {
-    const bucket =
-      r.semantic_rank === null
-        ? 'no_vector'
-        : RANK_BUCKETS.find(([, max]) => r.semantic_rank! <= max)![0];
-    buckets[bucket] += 1;
-  }
+  const buckets = emptyRankBuckets();
+  for (const r of relevant) buckets[rankBucket(r.semantic_rank)] += 1;
   const missing = relevant.filter((r) => r.deep_rank === null);
   const noToken = missing.filter((r) => r.has_query_token === false);
   const failures = (effort: SearchEffort) => {
