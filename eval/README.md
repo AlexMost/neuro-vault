@@ -601,7 +601,7 @@ further.
 ## Third list: the block ranking fused beside today's two legs
 
 ```sh
-npm run eval:third-list -- --vault <path> [--model <key>]
+npm run eval:third-list -- --vault <path> [--model <key>] [--block-floors <list>]
 ```
 
 Keeps today's semantic leg (note vectors, the profile's floor and pool) and the lexical leg
@@ -613,7 +613,10 @@ was built for is retired), so a note scores `1 / (k + semantic rank) + 1 / (k + 
 vault's note count. The merged caps are the effort's own. The grid, per effort:
 
 - the block list's floor: none, 0.45, 0.51 (the block rule's matched floor from #284) and
-  0.60 (just under the block rule's control top-1 p90);
+  0.60 (just under the block rule's control top-1 p90). `--block-floors` replaces these with
+  a comma-separated list (`none` for no floor), for a vault whose own matched floor differs:
+  a third list adds block-only notes on top of today's seeds, so the floor that holds control
+  noise can sit above the seed rule's;
 - its pool: the semantic pool's size (quick 3, deep 8), and half of it (2, 4);
 - its weight: 1, 0.5 and 0.2;
 - its membership: `all` block notes, or `new`, which drops the notes that are already

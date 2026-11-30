@@ -30,6 +30,30 @@ const EFFORTS: readonly SearchEffort[] = ['quick', 'deep'];
  */
 export const BLOCK_FLOORS: readonly (number | null)[] = [null, 0.45, 0.51, 0.6];
 
+/**
+ * Parses `--block-floors`: a comma-separated list of floors in [0, 1], or `none` for no floor.
+ * A vault's matched floor is its own (a third list adds block-only notes on top of today's
+ * seeds, so the floor that holds control noise is not the seed rule's), so the grid's floors
+ * can be replaced without editing the script.
+ */
+export function parseBlockFloors(value: string): (number | null)[] {
+  const floors = value.split(',').map((raw) => {
+    const token = raw.trim();
+    if (token === 'none') return null;
+    const floor = Number(token);
+    if (token === '' || !Number.isFinite(floor) || floor < 0 || floor > 1) {
+      throw new GoldenSetError(
+        `invalid --block-floors value "${raw}": expected numbers in [0, 1] or "none"`,
+      );
+    }
+    return floor;
+  });
+  if (new Set(floors).size !== floors.length) {
+    throw new GoldenSetError(`--block-floors lists a floor twice: ${value}`);
+  }
+  return floors;
+}
+
 /** The block list's pool per effort: the semantic pool's own size, then a smaller one. */
 export const BLOCK_POOLS: Record<SearchEffort, readonly number[]> = {
   quick: [3, 2],
@@ -143,7 +167,7 @@ export function runThirdCell(
 }
 
 /** Today's cell of each effort first, then floor × pool × weight × membership per effort. */
-export function thirdGrid(): ThirdSpec[] {
+export function thirdGrid(floors: readonly (number | null)[] = BLOCK_FLOORS): ThirdSpec[] {
   return EFFORTS.flatMap((effort) => {
     if (BLOCK_POOLS[effort][0] !== EFFORT_PROFILES[effort].semanticPool) {
       throw new Error(`block pools for ${effort} must start at the semantic pool`);
@@ -152,7 +176,7 @@ export function thirdGrid(): ThirdSpec[] {
     return [
       today,
       ...BLOCK_MEMBERSHIP.flatMap((membership) =>
-        BLOCK_FLOORS.flatMap((floor) =>
+        floors.flatMap((floor) =>
           BLOCK_POOLS[effort].flatMap((pool) =>
             BLOCK_WEIGHTS.map((weight): ThirdSpec => ({ effort, floor, pool, weight, membership })),
           ),
@@ -391,7 +415,11 @@ export interface ThirdListSummary {
   cells: ThirdSummary[];
 }
 
-export async function runThirdList(args: { vault: string; modelKey: string }): Promise<{
+export async function runThirdList(args: {
+  vault: string;
+  modelKey: string;
+  blockFloors?: readonly (number | null)[];
+}): Promise<{
   summary: ThirdListSummary;
   changes: ThirdChange[];
   cells: Record<string, ThirdEntry[]>;
@@ -400,11 +428,12 @@ export async function runThirdList(args: { vault: string; modelKey: string }): P
 }> {
   const vaultRoot = path.resolve(args.vault);
   const { golden, similarity, inputs, production, pops } = await loadPoolInputs({
-    ...args,
+    vault: args.vault,
+    modelKey: args.modelKey,
     script: 'eval:third-list',
   });
   const goldenById = new Map(golden.map((e) => [e.id, e]));
-  const specs = thirdGrid();
+  const specs = thirdGrid(args.blockFloors);
   const cells = new Map(
     specs.map((spec) => [
       thirdCellId(spec),
@@ -436,13 +465,22 @@ export async function runThirdList(args: { vault: string; modelKey: string }): P
   };
 }
 
-const USAGE = 'usage: npm run eval:third-list -- --vault <path> [--model <key>]';
+const USAGE =
+  'usage: npm run eval:third-list -- --vault <path> [--model <key>] [--block-floors <list>]';
 
-function parseArgs(argv: string[]): { vault: string; modelKey: string } {
+function parseArgs(argv: string[]): {
+  vault: string;
+  modelKey: string;
+  blockFloors: (number | null)[];
+} {
   const values = new Map<string, string>();
   for (let i = 0; i < argv.length; i += 2) {
     const [flag, value] = [argv[i], argv[i + 1]];
-    if (!['--vault', '--model'].includes(flag) || value === undefined || value.startsWith('--')) {
+    if (
+      !['--vault', '--model', '--block-floors'].includes(flag) ||
+      value === undefined ||
+      value.startsWith('--')
+    ) {
       throw new GoldenSetError(USAGE);
     }
     values.set(flag, value);
@@ -453,7 +491,9 @@ function parseArgs(argv: string[]): { vault: string; modelKey: string } {
   if (!MODEL_KEYS.includes(modelKey)) {
     throw new GoldenSetError(`unknown model "${modelKey}" — supported: ${MODEL_KEYS.join(', ')}`);
   }
-  return { vault, modelKey };
+  const floorsArg = values.get('--block-floors');
+  const blockFloors = floorsArg === undefined ? [...BLOCK_FLOORS] : parseBlockFloors(floorsArg);
+  return { vault, modelKey, blockFloors };
 }
 
 const fmt = (x: number | null) => (x === null ? '—' : x.toFixed(3));

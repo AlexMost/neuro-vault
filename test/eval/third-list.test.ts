@@ -21,6 +21,7 @@ import {
   displacement,
   fuseThree,
   legKey,
+  parseBlockFloors,
   runThirdCell,
   thirdCellId,
   thirdChanges,
@@ -74,6 +75,24 @@ describe('thirdGrid', () => {
     expect(
       thirdCellId({ effort: 'deep', floor: null, pool: 8, weight: 0.5, membership: 'new' }),
     ).toBe('deep/block@none/pool8/w0.5/new');
+  });
+
+  it('replaces the floors with the ones it is given, keeping today first', () => {
+    const grid = thirdGrid([0.54, null]);
+    const own = grid.filter((s) => s.effort === 'deep');
+    expect(own).toHaveLength(1 + 2 * 2 * BLOCK_WEIGHTS.length * BLOCK_MEMBERSHIP.length);
+    expect(thirdCellId(own[0])).toBe('deep/today');
+    expect(new Set(own.slice(1).map((s) => s.floor))).toEqual(new Set([0.54, null]));
+  });
+});
+
+describe('parseBlockFloors', () => {
+  it('reads numbers and none, in order', () => {
+    expect(parseBlockFloors('none, 0.45,0.54')).toEqual([null, 0.45, 0.54]);
+  });
+
+  it.each(['', '0.5,', 'abc', '1.2', '-0.1', '0.5,0.5'])('rejects %j', (value) => {
+    expect(() => parseBlockFloors(value)).toThrow(/--block-floors/);
   });
 });
 
