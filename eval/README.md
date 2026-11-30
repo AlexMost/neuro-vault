@@ -560,6 +560,44 @@ and runs the production pipeline once per entry and effort. It writes
 privacy rule. `ruleNoteRanks` (in `eval/blocks.ts`) is the reusable piece: query vectors,
 any corpus reader and the paths whose blocks count.
 
+## Pools: semantic pool depth and seed rule in the fused pipeline
+
+```sh
+npm run eval:pools -- --vault <path> [--model <key>]
+```
+
+`runRetrievalPipeline` reads its semantic pool from the effort profile and seeds by note
+vector only, so this script re-implements the fused pipeline around the production pieces:
+the lexical reader with the effort's note cap, the semantic leg as `ruleNoteRanks` (from
+`blocks.ts`) cut at a floor and a pool, `fuseRanks` with the expansion source empty, and the
+effort's merged cap. It runs a production-style grid:
+
+- semantic pool: quick 3, 5, 10; deep 8, 10, 20 (the first is the profile's own);
+- seed rule and floor: `note` at the profile's floor (today), `max` at 0.51 (its matched
+  floor from #284) and `max` at the profile's floor (the extra control noise it lets in).
+
+The first cell of each effort is today's pipeline. The script checks it against the
+production pipeline itself (`rankQuery`, production run) list by list and reports the calls
+that differ as `production_mismatches`, which must be 0 before any other cell means
+anything. A profile with a fallback floor is refused: the re-implemented leg has no retry.
+
+The summary reports, per cell: metrics by class and language (as `npm run eval`), the
+values `adaptiveK` took, mean seeds per call and how often the pool rather than the floor
+cut them, the fused list's length before the merged cap and how often the cap cut it, the
+returned notes split by leg (and the relevant ones among them), #283's two populations from
+a trace run inside the script (no-token notes production deep misses: returned, in the top
+3, seeded; production hit@3 failures that hit), and the hit@3 changes against today's cell
+of the same effort. Each change is labelled by mechanism (`new_seed`, `below_floor`,
+`out_of_pool`, `reordered`) and by source: `pool` when today's rule at the cell's pool
+shows it too, `rule` when the cell's rule and floor at today's pool do, `either` or
+`together`. It writes `<yyyy-mm-ddThh-mm-ss>-<model_key>-pools.json` beside the eval
+reports, under the same privacy rule.
+
+`fusedCandidates` (in `eval/pools.ts`) is the reusable piece: one call's fused list before
+the merged cap, at any depth, under any rule, floor, semantic pool and lexical note cap. A
+depth needs `semanticPool + lexicalNoteCap` at least that large, and a floor thins it
+further.
+
 ## Pointers
 
 - Golden-set curation (writing the real entries): #86; the extended set and

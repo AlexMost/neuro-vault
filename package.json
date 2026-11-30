@@ -50,7 +50,8 @@
     "prerelease": "npm ci && npm run build && npm run test && npm run lint && npm run format",
     "release": "commit-and-tag-version",
     "release:dry-run": "commit-and-tag-version --dry-run",
-    "prepublishOnly": "npm run build && npm run test && npm run lint && npm run format"
+    "prepublishOnly": "npm run build && npm run test && npm run lint && npm run format",
+    "eval:pools": "tsx eval/pools.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.1",
